@@ -1,0 +1,40 @@
+{
+  "name": "art-fm",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "next dev --webpack -H 127.0.0.1 -p 3600",
+    "build": "node scripts/start.mjs build",
+    "start": "node scripts/start.mjs",
+    "setup:local": "node scripts/local.mjs",
+    "lint": "eslint .",
+    "test:e2e": "node scripts/verify.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5",
+    "@fontsource-variable/noto-sans-kr": "^5",
+    "lucide-react": "^1.92.0",
+    "next": "16.5.1",
+    "nodemailer": "^10.6.7",
+    "react": "^19",
+    "react-dom": "^19",
+    "sharp": "^0.34.0",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^22",
+    "@types/nodemailer": "^8.0.2",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.5.1",
+    "playwright": "^1.55",
+    "prettier": "^3.10.3",
+    "tailwindcss": "^4",
+    "typescript": "^5"
+  }
+}
