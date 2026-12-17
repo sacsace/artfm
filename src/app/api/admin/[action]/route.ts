@@ -20,27 +20,45 @@ import {
   inquiries,
   updateInquiries,
   images,
+  newestFirst,
+  visitReport,
   volumeWarning,
   indexable,
   imageRefs,
+  videoRefs,
+  videos,
+  videoName,
   exclusive,
   imageName,
   uploads,
 } from "@/lib/storage";
 import { mailConfigured } from "@/lib/mail";
 import { missing, schema } from "@/lib/validation";
+import { fillLanguages } from "@/lib/bilingual";
+import { collections, withoutItem } from "@/lib/collections";
+import { withoutFile } from "@/lib/media";
+import type { Model } from "@/lib/content";
 
 type Context = { params: Promise<{ action: string }> };
 
 export async function GET(req: NextRequest, { params }: Context) {
   if (!authenticated(req)) return error("session", 401);
-  if ((await params).action !== "dashboard") return error("invalid", 404);
+  const { action } = await params;
   try {
-    const [content, list, files] = await Promise.all([model(), inquiries(), images()]);
+    if (action === "traffic") return json(await visitReport());
+    if (action !== "dashboard") return error("invalid", 404);
+    const [content, list, files, clips] = await Promise.all([
+      model(),
+      inquiries(),
+      images().then(newestFirst),
+      videos().then(newestFirst),
+    ]);
     return json({
       ...content,
+      draft: fillLanguages(content.draft, content.published),
       inquiries: list,
       images: files,
+      videos: clips,
       volumeWarning,
       smtp: mailConfigured,
       indexing: indexable(),
@@ -51,6 +69,20 @@ export async function GET(req: NextRequest, { params }: Context) {
 }
 
 async function upload(req: NextRequest) {
+  if (req.headers.get("content-type") === "video/mp4") {
+    const input = await limited(req, 20 * 1024 * 1024);
+    if (
+      input.toString("ascii", 4, 8) !== "ftyp" ||
+      !input.includes("moov") ||
+      !input.includes("mdat") ||
+      !input.includes("avc1")
+    )
+      return error("video", 422);
+    await mkdir(uploads, { recursive: true });
+    const file = randomUUID() + ".mp4";
+    await writeFile(path.join(uploads, file), input, { flag: "wx" });
+    return json({ file }, 201);
+  }
   const input = await limited(req, 5 * 1024 * 1024);
   let buffer: Buffer;
   try {
@@ -69,6 +101,38 @@ async function upload(req: NextRequest) {
   const file = randomUUID() + ".webp";
   await writeFile(path.join(uploads, file), buffer, { flag: "wx" });
   return json({ file }, 201);
+}
+
+// Run inside the revision-checked write queue. Never publish a draft to remove a file.
+async function removeFile(current: Model, file: string, detach: boolean) {
+  const refs = videoName.test(file) ? videoRefs : imageRefs;
+  const live = refs(current.published).includes(file);
+  const saved = refs(current.draft).includes(file);
+  const linked = live || saved;
+  if (linked && !detach) return error("used", 409);
+
+  const revision = current.revision + (linked ? 1 : 0);
+  const publishedAt = live ? new Date().toISOString() : current.publishedAt;
+  if (linked) {
+    await store({
+      revision,
+      publishedAt,
+      draft: saved ? withoutFile(current.draft, file) : current.draft,
+      published: live ? withoutFile(current.published, file) : current.published,
+    });
+  }
+  try {
+    await unlink(path.join(uploads, file));
+  } catch (err) {
+    // Restore the original links if the filesystem could not remove the file.
+    if (linked) await store(current);
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "EBUSY") return error("file_busy", 409);
+    if (code === "EACCES" || code === "EPERM" || code === "EROFS") return error("file_access", 403);
+    if (code === "ENOENT") return error("file_missing", 404);
+    throw err;
+  }
+  return json({ ok: true, revision, publishedAt });
 }
 
 export async function POST(req: NextRequest, { params }: Context) {
@@ -91,27 +155,41 @@ export async function POST(req: NextRequest, { params }: Context) {
     return await exclusive(async () => {
       const current = await model();
       if (input?.revision !== current.revision) return error("conflict", 409);
-      if (action === "remove" && typeof input.file === "string" && imageName.test(input.file)) {
-        if ([current.published, current.draft].some((c) => imageRefs(c).includes(input.file)))
-          return error("used", 409);
-        await unlink(path.join(uploads, input.file));
-        return json({ ok: true });
+      if (action === "delete-item") {
+        const section = collections.find((key) => key === input.section);
+        const id = input.id;
+        if (!section || typeof id !== "string" || !id) return error("invalid");
+        // Apply the deletion to each stored version independently. Never promote a draft.
+        const draft = withoutItem(current.draft, section, id);
+        if (draft === current.draft) return error("item_missing", 404);
+        const published = withoutItem(current.published, section, id);
+        const revision = current.revision + 1;
+        const publishedAt = published === current.published ? current.publishedAt : new Date().toISOString();
+        await store({ draft, published, revision, publishedAt });
+        return json({ revision, publishedAt });
       }
-      if (action === "save") {
-        const result = schema.safeParse(input.content);
-        if (!result.success) return error("invalid", 422);
-        current.draft = result.data;
-      } else if (action === "publish") {
-        const key = missing(current.draft);
-        if (key) return json({ error: "missing", key }, 422);
-        current.published = current.draft;
-        current.publishedAt = new Date().toISOString();
-      } else return error("invalid");
+      if (
+        action === "remove" &&
+        typeof input.file === "string" &&
+        (imageName.test(input.file) || videoName.test(input.file))
+      ) {
+        return removeFile(current, input.file, input.detach === true);
+      }
+      if (action !== "save") return error("invalid");
+      const result = schema.safeParse(input.content);
+      if (!result.success) return error("invalid", 422);
+      const content = fillLanguages(result.data, current.published);
+      const field = missing(content);
+      if (field) return json({ error: "missing", field }, 422);
       const files = await images();
-      if (imageRefs(current.draft).some((f) => !files.includes(f))) return error("image", 422);
-      current.revision++;
-      await store(current);
-      return json({ revision: current.revision, publishedAt: current.publishedAt });
+      if (imageRefs(content).some((f) => !files.includes(f))) return error("image", 422);
+      const clips = await videos();
+      if (videoRefs(content).some((f) => !clips.includes(f))) return error("video", 422);
+      const revision = current.revision + 1;
+      const publishedAt = new Date().toISOString();
+      // One atomic write keeps the editable copy and the live site at the same revision.
+      await store({ draft: content, published: content, revision, publishedAt });
+      return json({ revision, publishedAt });
     });
   } catch (e) {
     return failure(e);

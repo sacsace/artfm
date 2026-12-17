@@ -1,7 +1,7 @@
 import "../globals.css";
 import "./admin.css";
 export const metadata = {
-  title: "Art FM | Admin",
+  title: "Art FM India | Admin",
   icons: { icon: "/art-fm.png" },
   robots: { index: false, follow: false },
 };

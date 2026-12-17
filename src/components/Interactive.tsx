@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronRight, Globe2, Menu, X, Check } from "lucide-react";
 import { url, type Lang, type Text, type Page } from "@/lib/content";
@@ -52,7 +52,11 @@ export function Header({
       }}
     >
       <div className="wrap flex items-center justify-between">
-        <Link href={url(lang)} onClick={() => setOpen(false)} aria-label={ko ? "Art FM 홈" : "Art FM home"}>
+        <Link
+          href={url(lang)}
+          onClick={() => setOpen(false)}
+          aria-label={ko ? "아트에프엠 인도 법인 홈" : "Art FM India home"}
+        >
           <Brand lang={lang} />
         </Link>
         <nav id="nav" className={open ? "opened" : ""} aria-label={ko ? "주 메뉴" : "Main menu"}>
@@ -127,8 +131,18 @@ export function Reveal({ children, className = "cards" }: { children: React.Reac
   );
 }
 
+// Hydration is a one-time transition. There is no external event to subscribe to.
+const subscribe = () => () => {};
+
 export function Form({ lang, submit, thanks }: { lang: Lang; submit: Text; thanks: Text }) {
   const ko = lang === "ko";
+  // Autofill extensions can insert siblings next to inputs before React hydrates.
+  // Keep the server layout, but mount the editable controls only in the browser.
+  const ready = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
   const [state, set] = useState<"ready" | "saving" | "success" | "failed" | "invalid" | "rate">("ready");
   const [invalid, mark] = useState<string[]>([]);
   const fields = [
@@ -143,13 +157,17 @@ export function Form({ lang, submit, thanks }: { lang: Lang; submit: Text; thank
       "email",
       ko ? "이메일" : "Email",
       "email",
-      ko ? "회신받을 이메일 주소를 정확히 입력해 주세요." : "Enter a valid email address so we can reply.",
+      ko
+        ? "답변을 받을 수 있는 이메일 주소를 입력해 주세요."
+        : "Enter a valid email address so we can reply.",
     ],
     [
       "phone",
-      ko ? "전화번호 (선택)" : "Phone (optional)",
+      ko ? "전화번호" : "Phone",
       "tel",
-      ko ? "전화번호는 숫자로 입력하거나 비워 두세요." : "Enter a phone number or leave this field blank.",
+      ko
+        ? "전화번호를 확인해 주세요. 입력하지 않으려면 이 칸을 비워 두세요."
+        : "Check the phone number or leave this field blank.",
     ],
     [
       "overview",
@@ -168,6 +186,7 @@ export function Form({ lang, submit, thanks }: { lang: Lang; submit: Text; thank
   return (
     <form
       className="inquiry"
+      aria-busy={!ready || state === "saving"}
       method="post"
       action="/api/inquiries"
       onInvalid={(e) => {
@@ -207,29 +226,37 @@ export function Form({ lang, submit, thanks }: { lang: Lang; submit: Text; thank
     >
       {fields.map(([name, title, auto, errorText]) => (
         <label key={name}>
-          {title}
-          {name !== "phone" && <span> *</span>}
-          {name === "overview" ? (
-            <>
-              <small id="overview-hint" className="hint">
-                {ko
-                  ? "현재 작업 방식과 개선하고 싶은 점을 알려 주세요."
-                  : "Tell us how you do the work now and what you want to change."}
-              </small>
-              <textarea
-                aria-describedby="overview-hint"
-                required
-                name={name}
-                rows={5}
-                maxLength={5000}
-                aria-invalid={invalid.includes(name)}
-                placeholder={
-                  ko
-                    ? "조립 후 작업자가 볼트 누락을 눈으로 확인합니다. 이 검사를 자동화하고 싶습니다."
-                    : "Our operators visually check each assembly for missing bolts. We’d like to automate this check."
-                }
-              />
-            </>
+          {title}{" "}
+          {name === "phone" ? (
+            <span className="optional">{ko ? "(선택)" : "(optional)"}</span>
+          ) : (
+            <span className="required-mark" aria-hidden="true">
+              *
+            </span>
+          )}
+          {name === "overview" && (
+            <small id="overview-hint">
+              {ko
+                ? "어떤 부품을 다루는지, 작업할 때 무엇을 개선하고 싶은지 적어 주세요."
+                : "Describe the parts you work with and what you’d like to improve."}
+            </small>
+          )}
+          {!ready ? (
+            <span className="field-placeholder" aria-hidden="true" />
+          ) : name === "overview" ? (
+            <textarea
+              aria-describedby="overview-hint"
+              required
+              name={name}
+              rows={4}
+              maxLength={5000}
+              aria-invalid={invalid.includes(name)}
+              placeholder={
+                ko
+                  ? "예) 조립 후 볼트가 빠진 곳이 있는지 눈으로 확인합니다. 이 검사를 자동화하고 싶습니다."
+                  : "After assembly, we check for missing bolts by eye. We’d like to automate this inspection."
+              }
+            />
           ) : (
             <input
               name={name}
@@ -243,22 +270,32 @@ export function Form({ lang, submit, thanks }: { lang: Lang; submit: Text; thank
           {invalid.includes(name) && <small role="alert">{errorText}</small>}
         </label>
       ))}
-      <button disabled={state === "saving"} className="btn primary">
-        {state === "saving" ? (ko ? "문의 접수 중…" : "Sending inquiry…") : submit[lang]}
-        <ArrowRight size={18} />
-      </button>
+      <div className="inquiry-actions">
+        <small>
+          <span className="required-mark">*</span> {ko ? "필수 입력 항목" : "Required"}
+        </small>
+        <button disabled={!ready || state === "saving"} className="btn primary">
+          {state === "saving" ? (ko ? "접수 중…" : "Sending…") : submit[lang]}
+          <ArrowRight size={16} aria-hidden="true" />
+        </button>
+      </div>
+      <noscript>
+        {ko
+          ? "문의 양식을 사용하려면 자바스크립트를 켜 주세요."
+          : "Enable JavaScript to use the inquiry form."}
+      </noscript>
       {state === "failed" && (
         <p role="alert">
           {ko
-            ? "문의 접수를 확인할 수 없습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요."
+            ? "문의가 접수됐는지 확인할 수 없습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요."
             : "We couldn’t confirm receipt of your inquiry. Check your connection and try again."}
         </p>
       )}
       {state === "rate" && (
         <p role="alert">
           {ko
-            ? "문의 요청이 많습니다. 잠시 후 다시 시도해 주세요."
-            : "Too many inquiries in a short time. Please try again in a few minutes."}
+            ? "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."
+            : "We’ve received too many requests. Please try again later."}
         </p>
       )}
     </form>

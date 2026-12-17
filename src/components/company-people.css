@@ -1,0 +1,141 @@
+.company-jumps {
+  display: flex;
+  gap: 4px 24px;
+  flex-wrap: wrap;
+  margin: -8px 0 16px;
+}
+.company-jumps a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 13px;
+  color: var(--brand-blue);
+  font-weight: 560;
+}
+.company-jumps a:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.company-team,
+.company-greeting {
+  border-bottom: 1px solid var(--line);
+}
+.company-greeting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr);
+  gap: 7%;
+}
+.company-greeting p,
+.company-team p {
+  white-space: pre-line;
+  color: var(--sub);
+  text-wrap: pretty;
+}
+.company-greeting p {
+  line-height: 1.95;
+  font-size: clamp(14px, 1.1vw, 16px);
+  max-width: 48em;
+}
+.company-greeting strong {
+  display: block;
+  margin-top: 26px;
+  color: var(--brand-blue);
+  font-size: 15px;
+  font-weight: 600;
+}
+.company-greeting .portrait {
+  margin-top: 24px;
+  width: min(100%, 218px);
+}
+.company-team .portrait,
+.company-greeting .portrait {
+  aspect-ratio: 4/5;
+  background: var(--paper);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 30%;
+}
+.company-team.block-space {
+  padding-block: clamp(36px, 3.8vw, 60px);
+}
+.company-team h2 {
+  font-size: clamp(18px, 1.5vw, 21px);
+  line-height: 1.35;
+}
+.company-team ul {
+  margin-top: 24px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 32px clamp(16px, 2vw, 32px);
+}
+.company-team li {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+.company-team .portrait {
+  width: min(100%, 96px);
+  margin-bottom: 12px;
+  border-radius: 3px;
+}
+.company-team .member-info {
+  grid-row: 2;
+}
+.company-team h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.45;
+}
+.company-team span {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.55;
+  color: var(--brand-teal);
+}
+.company-team p {
+  font-size: 13px;
+  line-height: 1.7;
+  margin-top: 8px;
+}
+@media (max-width: 1023px) {
+  .company-team ul {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .company-greeting {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .company-greeting .portrait {
+    width: 150px;
+  }
+  .company-team ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: 20px;
+    row-gap: 24px;
+  }
+  .company-team .portrait {
+    width: min(100%, 80px);
+    margin-bottom: 10px;
+  }
+  .company-team h3 {
+    font-size: 14px;
+  }
+}
+@media (max-width: 480px) {
+  .company-team ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -3,17 +3,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
 import { notFound, redirect } from "next/navigation";
-import { ArrowUpRight, ArrowLeft, ChevronRight, ChevronDown } from "lucide-react";
+import { ArrowUpRight, ArrowLeft, ChevronRight, ChevronDown, ArrowDown } from "lucide-react";
 import { indexable, siteOrigin, model, publicContent } from "@/lib/storage";
-import { url, pages, steps, type Key, type Lang, type Page } from "@/lib/content";
+import { url, pages, steps, searchText, siteName, type Key, type Lang, type Page } from "@/lib/content";
 import { Header, Form, Reveal } from "@/components/Interactive";
 import { Brand } from "@/components/Brand";
 import { ServiceIcon } from "@/components/ServiceIcon";
 import Cell from "@/components/Cell";
-import { Equipment } from "@/components/Equipment";
+import { EquipmentPreview, ProjectList, ProjectStory } from "@/components/Projects";
+import { CompanyPeople } from "@/components/CompanyPeople";
+import { Gallery } from "@/components/Gallery";
 import { FactoryMap, MapLinks } from "@/components/FactoryLocation";
 import { ServiceList } from "@/components/ServiceList";
 import { SitePhoto } from "@/components/SitePhoto";
+import { VisitTracker } from "@/components/VisitTracker";
 import { clientList } from "@/lib/clients";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +27,15 @@ const load = cache(async (params: Props["params"]) => {
   const path = lang === "en" || parts[0] === "ko" ? parts.slice(1) : parts;
   const page = (path[0] || "home") as Page;
   const c = publicContent((await model()).published);
-  const service = page === "services" && path[1] ? c.services.find((i) => i.id === path[1]) : undefined;
+  if (page === "gallery" && !c.gallery.length) notFound();
+  const service =
+    page === "services" && path.length === 2 ? c.services.find((i) => i.id === path[1]) : undefined;
+  const equipment = page === "projects" && path.length === 3 && path[1] === "equipment";
+  const project = equipment
+    ? c.products.find((item) => item.id === path[2])
+    : page === "projects" && path.length === 2
+      ? c.projects.find((item) => item.id === path[1])
+      : undefined;
   // Keep links to the original service working without overriding a saved entry.
   if (
     !service &&
@@ -33,16 +44,13 @@ const load = cache(async (params: Props["params"]) => {
   ) {
     redirect(url(lang, "/services/material-infeed-outfeed"));
   }
-  if (!pages.includes(page) || path.length > 2 || path[0] === "home" || (path.length === 2 && !service))
-    notFound();
-  return { c, page, service, lang, route: path.length ? "/" + path.join("/") : "" };
+  if (!pages.includes(page) || path[0] === "home" || (path.length > 1 && !service && !project)) notFound();
+  return { c, page, service, project, equipment, lang, route: path.length ? "/" + path.join("/") : "" };
 });
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { c, page, lang, route, service } = await load(params);
-  const seo = c.seo[page],
-    origin = siteOrigin();
-  const title = (service?.title || seo.title)[lang] + " | Art FM";
-  const description = (service?.summary || seo.description)[lang];
+  const { c, page, lang, route, service, project } = await load(params);
+  const origin = siteOrigin();
+  const { title, description } = searchText(c.seo[page], lang, service ?? project);
   const link = (l: Lang) => origin + url(l, route);
   return {
     title,
@@ -54,10 +62,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     openGraph: {
       title,
       description,
-      siteName: "Art FM",
-      locale: lang === "ko" ? "ko_KR" : "en_US",
+      siteName,
+      type: "website",
+      locale: lang === "ko" ? "ko_KR" : "en_IN",
+      alternateLocale: lang === "ko" ? "en_IN" : "ko_KR",
       url: origin ? link(lang) : undefined,
     },
+    twitter: { card: "summary", title, description },
   };
 }
 function Photo({ file, alt, eager = false }: { file: string; alt: string; eager?: boolean }) {
@@ -68,11 +79,12 @@ function Photo({ file, alt, eager = false }: { file: string; alt: string; eager?
   );
 }
 export default async function Site({ params }: Props) {
-  const { c, page, lang, route, service } = await load(params);
+  const { c, page, lang, route, service, project, equipment } = await load(params);
   const t = (k: Key) => c.copy[k][lang],
     ko = lang === "ko";
   const href = (path: string) => url(lang, path);
   const nav: Page[] = ["home", "about", "services", "projects"];
+  if (c.gallery.length) nav.push("gallery");
   const links = nav.map((p) => [p, t(p)] as [Page, string]);
   const cta = (
     <Link className="btn primary" href={href("/contact")}>
@@ -111,28 +123,11 @@ export default async function Site({ params }: Props) {
       ))}
     </Reveal>
   );
-  const projects = c.projects.length > 0 && (
-    <section className="work block-space">
-      <div className="wrap">
-        <div className="eyebrow">{t("projects")}</div>
-        <h2>{t("workTitle")}</h2>
-        <div className="work-list">
-          {c.projects.map((p) => (
-            <article key={p.id}>
-              {p.image && <Photo file={p.image} alt={p.alt[lang]} />}
-              <h3>{p.title[lang]}</h3>
-              <p>{p.summary[lang]}</p>
-              <p>{p.detail[lang]}</p>
-            </article>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
+  const projects = <ProjectList lang={lang} items={c.projects} heading={t("workTitle")} />;
   const clientNames = clientList(c.company.clients[lang]);
   const history = [
+    { title: ko ? "인도 법인" : siteName, text: c.company.indiaHistory[lang] },
     { title: ko ? "한국 본사" : "Headquarters in Korea", text: c.company.koreaHistory[lang] },
-    { title: ko ? "인도 법인" : "Indian subsidiary", text: c.company.indiaHistory[lang] },
   ].filter(({ text }) => text.trim());
   const clients = clientNames.length > 0 && (
     <section className="clients wrap block-space" aria-labelledby="clients-title">
@@ -177,7 +172,7 @@ export default async function Site({ params }: Props) {
     </section>
   );
   const details = [
-    [ko ? "인도 공장 주소" : "Factory address", c.company.address],
+    [ko ? "인도 공장 주소" : "Factory address in India", c.company.address],
     [ko ? "이메일" : "Email", c.company.email],
     [ko ? "전화번호" : "Phone", c.company.phone],
     [ko ? "인증" : "Certifications", c.company.certifications],
@@ -204,6 +199,7 @@ export default async function Site({ params }: Props) {
       <a className="skip" href="#main">
         {ko ? "본문 바로 가기" : "Skip to content"}
       </a>
+      <VisitTracker key={"visit-" + lang + route} />
       <Header key={lang + route} lang={lang} path={route} links={links} contact={t("contact")} page={page} />
       <main id="main">
         {page === "home" && (
@@ -244,12 +240,7 @@ export default async function Site({ params }: Props) {
               />
             )}
             <div id="workflow">{process}</div>
-            <Equipment
-              items={c.products.slice(0, 3)}
-              lang={lang}
-              heading={t("planning")}
-              discuss={t("discuss")}
-            />
+            <EquipmentPreview items={c.products.slice(0, 3)} lang={lang} heading={t("planning")} />
             {projects}
             {clients}
           </>
@@ -259,11 +250,25 @@ export default async function Site({ params }: Props) {
             <section className="drawing block-space">
               <div className="wrap split">
                 <div>
-                  <div className="eyebrow">Art FM</div>
+                  <div className="eyebrow">{siteName}</div>
                   {title("aboutTitle")}
                   <p className="lead">{t("aboutText")}</p>
+                  {(c.greeting.visible || c.members.length > 0) && (
+                    <div className="company-jumps">
+                      {c.greeting.visible && (
+                        <a href="#greeting">
+                          {t("greetingTitle")} <ArrowDown size={15} aria-hidden />
+                        </a>
+                      )}
+                      {c.members.length > 0 && (
+                        <a href="#team">
+                          {t("teamTitle")} <ArrowDown size={15} aria-hidden />
+                        </a>
+                      )}
+                    </div>
+                  )}
                   {c.products.length > 0 && (
-                    <Link className="btn secondary" href={href("/projects")}>
+                    <Link className="btn secondary" href={href("/projects#equipment")}>
                       {t("planning")}
                       <ChevronRight size={16} />
                     </Link>
@@ -275,6 +280,13 @@ export default async function Site({ params }: Props) {
                 </div>
               </div>
             </section>
+            <CompanyPeople
+              lang={lang}
+              greeting={c.greeting}
+              members={c.members}
+              greetingTitle={t("greetingTitle")}
+              teamTitle={t("teamTitle")}
+            />
             {history.length > 0 && (
               <section className="history wrap block-space" aria-labelledby="history-title">
                 <div className="section-head">
@@ -334,6 +346,7 @@ export default async function Site({ params }: Props) {
             {process}
           </>
         )}
+        {page === "gallery" && <Gallery lang={lang} heading={t("gallery")} items={c.gallery} />}
         {page === "services" &&
           (service ? (
             <section className="drawing block-space">
@@ -364,22 +377,40 @@ export default async function Site({ params }: Props) {
               {process}
             </>
           ))}
-        {page === "projects" && (
-          <>
-            <section className="drawing block-space">
-              <div className="wrap split">
-                <div>
-                  <div className="eyebrow">{t("projects")}</div>
-                  {title("planning")}
+        {page === "projects" &&
+          (project ? (
+            <ProjectStory
+              lang={lang}
+              item={project}
+              items={equipment ? c.products : c.projects}
+              equipment={equipment}
+              heading={equipment ? t("planning") : t("workTitle")}
+              discuss={t("discuss")}
+            />
+          ) : (
+            <>
+              <section className="drawing project-intro">
+                <div className="wrap split">
+                  <div>
+                    <div className="eyebrow">{siteName}</div>
+                    {title("projects")}
+                  </div>
+                  {(c.projects.length > 0 || c.products.length > 0) && (
+                    <p className="lead">{t(c.projects.length ? "projectIntro" : "planText")}</p>
+                  )}
                 </div>
-                <p className="lead">{t("planText")}</p>
-              </div>
-            </section>
-            <Equipment items={c.products} lang={lang} discuss={t("discuss")} />
-            {projects}
-            {process}
-          </>
-        )}
+              </section>
+              {projects}
+              <ProjectList
+                lang={lang}
+                items={c.products}
+                heading={t("planning")}
+                equipment
+                description={c.projects.length > 0 ? t("planText") : undefined}
+              />
+              {process}
+            </>
+          ))}
         {page === "contact" ? (
           <section className="drawing block-space">
             <div className="wrap split">
@@ -388,10 +419,18 @@ export default async function Site({ params }: Props) {
                 {title("contactTitle")}
                 <p className="lead">{t("contactText")}</p>
                 {facts(true)}
-                {c.showChennaiMap && <MapLinks lang={lang} />}
               </div>
               <Form lang={lang} submit={c.copy.submit} thanks={c.copy.thanks} />
             </div>
+            {c.showChennaiMap && (
+              <section className="wrap contact-location" aria-labelledby="contact-location-title">
+                <div>
+                  <h2 id="contact-location-title">{ko ? "첸나이 공장 위치" : "Chennai factory location"}</h2>
+                  <MapLinks lang={lang} />
+                </div>
+                <FactoryMap lang={lang} />
+              </section>
+            )}
           </section>
         ) : (
           <section className="closing block-space">

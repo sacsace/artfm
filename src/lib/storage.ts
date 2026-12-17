@@ -1,7 +1,16 @@
-import { mkdir, readFile, rename, writeFile, readdir, unlink } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile, readdir, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { initial, type Model, type Inquiry, type Content } from "./content";
+import { recordVisit, reportVisits, type Traffic, type Visit } from "./traffic";
+import {
+  emptyGreeting,
+  initial,
+  labels,
+  projectAssets,
+  type Model,
+  type Inquiry,
+  type Content,
+} from "./content";
 
 const railway = !!(
   process.env.RAILWAY_ENVIRONMENT_ID ||
@@ -16,17 +25,25 @@ export const uploads = path.join(root, "uploads");
 export const profileFolder = path.join(process.cwd(), "assets", "profile");
 export const profileName = /^profile-[a-z0-9-]+\.jpg$/;
 export const imageName = /^[0-9a-f-]{36}\.webp$/;
+export const videoName = /^[0-9a-f-]{36}\.mp4$/;
+export const videoRefs = (c: Content) =>
+  [...c.gallery, ...c.projects.flatMap(projectAssets)].flatMap((entry) =>
+    entry.video ? [entry.video.file] : [],
+  );
 export const imageRefs = (c: Content) =>
   [
     c.aboutImage,
     c.factoryImage,
+    c.greeting.image,
+    ...c.members.map((i) => i.image),
+    ...c.gallery.map((i) => i.image),
     ...c.services.map((i) => i.image),
     ...c.products.map((i) => i.image),
-    ...c.projects.map((i) => i.image),
+    ...c.projects.flatMap(projectAssets).map((i) => i.image),
   ].filter(Boolean);
-async function uploadedImages() {
+async function uploadedFiles(pattern: RegExp) {
   try {
-    return (await readdir(uploads)).filter((n) => imageName.test(n));
+    return (await readdir(uploads)).filter((n) => pattern.test(n));
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw e;
@@ -34,8 +51,28 @@ async function uploadedImages() {
 }
 
 export async function images() {
-  const [uploaded, profile] = await Promise.all([uploadedImages(), readdir(profileFolder)]);
+  const [uploaded, profile] = await Promise.all([uploadedFiles(imageName), readdir(profileFolder)]);
   return [...uploaded, ...profile.filter((file) => profileName.test(file))];
+}
+export const videos = () => uploadedFiles(videoName);
+
+// Keep the picker in upload order after a reload. Built-in photos come last.
+export async function newestFirst(files: string[]) {
+  const entries = await Promise.all(
+    files.map(async (file) => {
+      if (profileName.test(file)) return { file, time: 0 };
+      try {
+        return { file, time: (await stat(path.join(uploads, file))).mtimeMs };
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw e;
+      }
+    }),
+  );
+  return entries
+    .filter((entry) => entry !== null)
+    .sort((a, b) => b.time - a.time)
+    .map(({ file }) => file);
 }
 
 // One Node process per volume. Serialize read/modify/rename even across route bundles.
@@ -73,6 +110,14 @@ export async function model() {
   // An existing site's saved publication must not gain new product entries automatically.
   for (const version of [content.draft, content.published]) {
     version.products ??= [];
+    version.greeting ??= emptyGreeting();
+    version.members ??= [];
+    version.gallery ??= [];
+    version.copy.gallery ??= labels.gallery;
+    version.copy.projectIntro ??= labels.projectIntro;
+    version.copy.greetingTitle ??= labels.greetingTitle;
+    version.copy.teamTitle ??= labels.teamTitle;
+    version.seo.gallery ??= initial.seo.gallery;
     version.factoryImage ??= "";
     version.factoryAlt ??= { en: "", ko: "" };
     version.showChennaiMap ??= false;
@@ -84,6 +129,10 @@ export async function model() {
   return content;
 }
 export const store = (data: Model) => write("content.json", data);
+const traffic = () => read<Traffic | null>("visits.json", null);
+export const visitReport = async () => reportVisits(await traffic());
+export const addVisit = (event: Visit) =>
+  exclusive(async () => write("visits.json", recordVisit(await traffic(), event)));
 export const inquiries = () => read<Inquiry[]>("inquiries.json", []);
 export const updateInquiries = (change: (list: Inquiry[]) => void) =>
   exclusive(async () => {
@@ -97,6 +146,9 @@ export function publicContent(c: Content): Content {
     services: c.services.filter((i) => i.visible),
     products: c.products.filter((i) => i.visible),
     projects: c.projects.filter((i) => i.visible),
+    greeting: c.greeting.visible ? c.greeting : emptyGreeting(),
+    members: c.members.filter((i) => i.visible),
+    gallery: c.gallery.filter((i) => i.visible && i.image),
   };
 }
 export function siteOrigin() {

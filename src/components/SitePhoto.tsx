@@ -40,7 +40,7 @@ export function SitePhoto({ file, alt, eager }: Props) {
     "--ratio": w / h,
   } as CSSProperties;
   return (
-    <span className="site-photo" style={frame}>
+    <span className="site-photo" style={frame} data-uploaded={!bounds || undefined}>
       <Image
         unoptimized
         loading={eager ? "eager" : "lazy"}
@@ -53,7 +53,7 @@ export function SitePhoto({ file, alt, eager }: Props) {
           top: (-100 * top) / h + "%",
           width: (100 * width) / w + "%",
           height: (100 * height) / h + "%",
-          objectFit: bounds ? "cover" : "scale-down",
+          objectFit: bounds ? "cover" : undefined,
         }}
       />
     </span>

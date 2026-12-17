@@ -92,8 +92,8 @@ export default function Cell({ lang }: { lang: Lang }) {
           role="img"
           aria-label={
             ko
-              ? "두 생산라인에서 로봇팔과 무인 운반차가 상자를 옮기고 카메라가 검사하는 과정"
-              : "Robotic arms and mobile robots move boxes along two production lines for camera inspection and dispatch."
+              ? "두 생산라인에서 로봇 팔과 무인 운반차가 상자를 옮기고 카메라가 검사하는 모습"
+              : "Robotic arms and automated guided vehicles move boxes along two production lines for camera inspection."
           }
         >
           <Blueprint pose={final} />
@@ -111,7 +111,6 @@ export default function Cell({ lang }: { lang: Lang }) {
               {playing ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
             </button>
           )}
-          <span>{ko ? "공장 자동화 개념도" : "Factory automation concept"}</span>
         </div>
       </figcaption>
     </figure>
