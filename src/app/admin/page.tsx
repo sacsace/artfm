@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { bi, type Lang, type Dashboard, type Content, type Text } from "@/lib/content";
+import { minPasswordLength, minSessionKeyLength } from "@/lib/adminPolicy";
 import { fillLanguages } from "@/lib/bilingual";
 import { withoutItem, type Collection } from "@/lib/collections";
 import { withoutFile } from "@/lib/media";
@@ -13,8 +14,8 @@ import { mediaLibrary, removalMessage } from "./mediaLibrary";
 
 const messages: Record<string, Text> = {
   config: bi(
-    "Set ADMIN_PASSWORD to at least 12 characters and ADMIN_SECRET to at least 32 characters. Use different values.",
-    "서버에서 ADMIN_PASSWORD는 12자 이상, ADMIN_SECRET은 32자 이상으로 설정하세요. 두 값은 서로 달라야 합니다.",
+    `Set ADMIN_PASSWORD to at least ${minPasswordLength} characters and ADMIN_SECRET to at least ${minSessionKeyLength} characters. Use different values.`,
+    `서버에서 ADMIN_PASSWORD는 ${minPasswordLength}자 이상, ADMIN_SECRET은 ${minSessionKeyLength}자 이상으로 설정하세요. 두 값은 서로 달라야 합니다.`,
   ),
   session: bi(
     "Your session has expired. Sign in again to continue editing.",
@@ -232,7 +233,13 @@ export default function Admin() {
           {warning}
           <label>
             {t("Password", "비밀번호")}
-            <input name="password" type="password" autoComplete="current-password" required />
+            <input
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              minLength={minPasswordLength}
+              required
+            />
           </label>
           <button className="primary w-full" disabled={busy}>
             {busy ? t("Signing in…", "확인 중…") : t("Sign in", "로그인")}

@@ -14,7 +14,7 @@ npm run dev
 
 - [한국어 홈](http://localhost:3600/) · [영어 홈](http://localhost:3600/en) · [관리자](http://localhost:3600/admin)
 - `setup:local`은 `.env.example`을 바탕으로 관리자 비밀번호와 독립된 난수 세션 키를 생성합니다. 기존 `.env.local`은 그대로 둡니다. 로그인할 때 이 파일의 `ADMIN_PASSWORD` 값을 사용하세요.
-- 직접 설정한다면 `.env.example`을 `.env.local`로 복사하고 서로 다른 `ADMIN_PASSWORD`(12자 이상)와 `ADMIN_SECRET`(32자 이상)을 지정하세요. 환경변수를 변경한 뒤에는 서버를 재시작하세요. 운영에는 새 값을 사용하세요.
+- 직접 설정한다면 `.env.example`을 `.env.local`로 복사하고 서로 다른 `ADMIN_PASSWORD`(8자 이상)와 `ADMIN_SECRET`(32자 이상)을 지정하세요. 환경변수를 변경한 뒤에는 서버를 재시작하세요. 운영에는 새 값을 사용하세요.
 - 개발 서버는 로컬 3600 포트만 사용합니다. 빌드 결과를 확인할 때는 개발 서버를 종료한 후 `npm run build`, `npm start` 순으로 실행하세요. 시작 명령은 `PORT`가 없을 때 3600을 사용합니다.
 
 ## 운영자가 사용하는 화면

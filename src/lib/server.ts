@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { minPasswordLength, minSessionKeyLength } from "./adminPolicy";
 
 export const json = (body: unknown, status = 200) =>
   NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -65,7 +66,8 @@ const cookie = "artfm_session";
 const seconds = 8 * 3600;
 const secret = process.env.ADMIN_SECRET || "";
 const password = process.env.ADMIN_PASSWORD || "";
-export const configured = password.length >= 12 && secret.length >= 32 && secret !== password;
+export const configured =
+  password.length >= minPasswordLength && secret.length >= minSessionKeyLength && secret !== password;
 function same(a: string, b: string) {
   const digest = (s: string) => createHash("sha256").update(s).digest();
   return timingSafeEqual(digest(a), digest(b));

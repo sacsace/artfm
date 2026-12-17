@@ -15,7 +15,7 @@ await mkdir(output, { recursive: true });
 const data = await mkdtemp(path.join(output, "run-"));
 const port = process.env.TEST_PORT || "3600";
 const baseURL = "http://127.0.0.1:" + port;
-const password = randomBytes(18).toString("hex");
+const password = randomBytes(6).toString("base64url"); // Exercise the 8-character minimum.
 const env = {
   ...process.env,
   NODE_ENV: "production",
@@ -824,6 +824,10 @@ async function runWorkflow(desktop, mobile) {
     const field = page.locator('input[name="password"]');
     await field.waitFor();
     assert.equal(await field.getAttribute("autocomplete"), "current-password");
+    assert.equal(await field.getAttribute("minlength"), "8");
+    await field.fill(password.slice(0, 7));
+    assert(await field.evaluate((input) => input.validity.tooShort));
+    await field.clear();
     await field.evaluate((el) => el.setAttribute("data-sharkid", "__0"));
     await button("English", page).click();
     assert.equal(await page.locator(".login h1").innerText(), "Admin sign-in");
